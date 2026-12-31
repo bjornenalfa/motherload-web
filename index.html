@@ -62,7 +62,7 @@
         onAbort: (reason) => fail('The game stopped: ' + reason),
         preRun: [() => {
           Module.addRunDependency('game');
-          fetch(GAME_FILE + '?v=65fde06299a6')
+          fetch(GAME_FILE + '?v=dad89c477c40')
             .then((response) => {
               if (!response.ok) throw new Error(`Downloading the game failed (${response.status})`);
               return response.arrayBuffer();
@@ -81,6 +81,17 @@
         }],
       };
 
+      // love.js keeps its audio context private, so remember it when it is created
+      const audioContexts = [];
+      if (window.AudioContext) {
+        window.AudioContext = class extends window.AudioContext {
+          constructor(...args) {
+            super(...args);
+            audioContexts.push(this);
+          }
+        };
+      }
+
       // The game writes its saves to memory. Copy changes to IndexedDB regularly, because
       // the browser may not give us time to do it when the page is closed.
       let storing = false;
@@ -94,6 +105,11 @@
       }
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') storeSaves();
+        // The game stops when the tab is hidden, but the sound would continue
+        for (const audio of audioContexts) {
+          if (document.visibilityState === 'hidden') audio.suspend();
+          else audio.resume();
+        }
       });
     </script>
     <script src="love.js" onerror="fail('love.js could not be loaded')"></script>
