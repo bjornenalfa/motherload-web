@@ -62,7 +62,7 @@
         onAbort: (reason) => fail('The game stopped: ' + reason),
         preRun: [() => {
           Module.addRunDependency('game');
-          fetch(GAME_FILE + '?v=a733a04e56bb')
+          fetch(GAME_FILE + '?v=f5d2f7663e35')
             .then((response) => {
               if (!response.ok) throw new Error(`Downloading the game failed (${response.status})`);
               return response.arrayBuffer();
