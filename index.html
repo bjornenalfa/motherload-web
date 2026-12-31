@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Motherload</title>
+    <style>
+      html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #1c1512;
+        color: #e8dcd2;
+        font-family: sans-serif;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      /* No border or padding on the canvas, that would offset the mouse position */
+      #canvas {
+        display: block;
+        width: min(100vw, 100vh * 4 / 3) !important;
+        height: min(100vh, 100vw * 3 / 4) !important;
+        outline: none;
+        visibility: hidden;
+      }
+      #status {
+        position: absolute;
+        padding: 1em;
+        text-align: center;
+        white-space: pre-line;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas" width="800" height="600" tabindex="0"></canvas>
+    <div id="status">Loading...</div>
+
+    <script>
+      const canvas = document.getElementById('canvas');
+      const status = document.getElementById('status');
+
+      canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+      function fail(error) {
+        console.error(error);
+        status.textContent = 'Could not start the game.\n' + (error && error.message ? error.message : error);
+        status.hidden = false;
+      }
+
+      // LÖVE names the save directory after this file, so renaming it orphans existing saves
+      const GAME_FILE = 'Motherload.love';
+
+      const Module = {
+        arguments: ['./' + GAME_FILE],
+        INITIAL_MEMORY: 64 * 1024 * 1024,
+        canvas,
+        print: (text) => console.log(text),
+        printErr: (text) => console.warn(text),
+        onAbort: (reason) => fail('The game stopped: ' + reason),
+        preRun: [() => {
+          Module.addRunDependency('game');
+          fetch(GAME_FILE + '?v=65fde06299a6')
+            .then((response) => {
+              if (!response.ok) throw new Error(`Downloading the game failed (${response.status})`);
+              return response.arrayBuffer();
+            })
+            .then((data) => {
+              Module.FS_createDataFile('/', GAME_FILE, new Uint8Array(data), true, true, true);
+              Module.removeRunDependency('game');
+            })
+            .catch(fail);
+        }],
+        postRun: [() => {
+          status.hidden = true;
+          canvas.style.visibility = 'visible';
+          canvas.focus();
+          setInterval(storeSaves, 2000);
+        }],
+      };
+
+      // The game writes its saves to memory. Copy changes to IndexedDB regularly, because
+      // the browser may not give us time to do it when the page is closed.
+      let storing = false;
+      function storeSaves() {
+        if (storing || !Module.FS) return;
+        storing = true;
+        Module.FS.syncfs(false, (error) => {
+          storing = false;
+          if (error) console.error('Storing saves failed', error);
+        });
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') storeSaves();
+      });
+    </script>
+    <script src="love.js" onerror="fail('love.js could not be loaded')"></script>
+    <script>
+      // Tabs share the stored saves and would overwrite each other's, so only one runs at a time
+      function start() {
+        if (!navigator.locks) return Love(Module);
+        const waiting = setTimeout(() => {
+          status.textContent = 'Motherload is already open in another tab.\nClose it to play here.';
+        }, 500);
+        navigator.locks.request('motherload', () => {
+          clearTimeout(waiting);
+          status.textContent = 'Loading...';
+          Love(Module);
+          return new Promise(() => {}); // hold the lock until the page is closed
+        }).catch(fail);
+      }
+      if (typeof Love === 'function') start();
+    </script>
+  </body>
+</html>
